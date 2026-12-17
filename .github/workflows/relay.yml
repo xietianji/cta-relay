@@ -1,0 +1,42 @@
+name: relay-cta-1min
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install gdown
+        run: pip install -U gdown
+
+      - name: Download Drive folder (CTA 1min data)
+        run: |
+          mkdir -p drive_dl
+          gdown --folder "https://drive.google.com/drive/folders/1GxE5Faaw8na6t1_1ARDnm47t-Fvj3Nb_" -O drive_dl --remaining-ok
+          echo "---- files ----"
+          find drive_dl -type f -exec ls -lh {} +
+          echo "---- sha256 ----"
+          find drive_dl -type f -exec sha256sum {} +
+
+      - name: Publish as Release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ZIP=$(find drive_dl -type f -name 'CTA_1min_data.zip' | head -1)
+          if [ -z "$ZIP" ]; then echo "CTA_1min_data.zip not found"; exit 1; fi
+          echo "asset: $ZIP"
+          gh release create data-v1 "$ZIP" --repo "${{ github.repository }}" \
+            --title "CTA 1min data (2005-2021)" \
+            --notes "Mirrored from the public Google Drive folder via gdown. 77 CSV / 44,019,900 rows / 2005-01-04 to 2021-10-18." \
+            || gh release upload data-v1 "$ZIP" --repo "${{ github.repository }}" --clobber
+          gh release view data-v1 --repo "${{ github.repository }}" --json assets,url
